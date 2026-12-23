@@ -875,23 +875,36 @@ function bender(which){
 /* ---------- welder ---------- */
 let weldSnd=null;
 function welder(which){
- const N=240;let seam=[],bead=[],sparks=[],far=0,qs=[],spd=0,lp=null,on=false,heat=0,t0=0,done=false,doneB;
- openMini({title:which===1?'TIG weld — subframe to frame':'TIG weld — header slip joint',hint:'Press and drag along the seam from left to right. Keep the torch on the line and a steady pace: too slow burns through, too fast leaves a cold bead.',
- init(){const w=this.w,h=this.h;const ph=rnd(0,6);for(let k=0;k<N;k++){const x=50+k/(N-1)*(w-100);seam.push([x,h*.5+Math.sin(x*.012+ph)*h*.12+Math.sin(x*.031)*h*.04])}
-  doneB=mbtn('Finish weld',()=>this.finish(),'go');doneB.disabled=true;
+ const N=240,PASSES=[{n:'Long seam',f:1,c:.012},{n:'Medium seam',f:.55,c:.022},{n:'Short tack',f:.28,c:.04}];
+ let pi=0,res=[],seam=[],bead=[],sparks=[],far=0,qs=[],spd=0,lp=null,on=false,heat=0,t0=0,done=false,busy=false,doneB;
+ const what=which===1?['subframe rail','gusset','tab bracket']:['header slip joint','muffler flange','hanger tab'];
+ openMini({title:which===1?'TIG weld — subframe to frame':'TIG weld — exhaust',hint:'Three passes: long, medium, short. Drag along the solid part of the seam from the green mark to the red one. Steady pace — too slow burns through, too fast leaves a cold bead.',
+ init(){doneB=mbtn('Finish pass',()=>this.finish(),'go');this.setup()},
+ setup(){const w=this.w,h=this.h,P=PASSES[pi];const L=(w-100)*P.f,x0=w/2-L/2+rnd(-1,1)*(w-100-L)/2;const ph=rnd(0,6),amp=h*(P.f<.5?.07:.12);
+  seam=[];bead=[];sparks=[];far=0;qs=[];spd=0;heat=0;lp=null;busy=false;
+  const yAt=x=>h*.5+Math.sin(x*P.c+ph)*amp+Math.sin(x*.031)*h*.03;
+  for(let k=0;k<N;k++){const x=x0+k/(N-1)*L;seam.push([x,yAt(x)])}
+  $('mTitle').textContent=`${which===1?'TIG weld — subframe':'TIG weld — exhaust'} · ${P.n} (${pi+1}/3)`;
+  doneB.textContent=pi<2?'Finish pass':'Finish weld';
   this.base=document.createElement('canvas');this.base.width=w;this.base.height=h;const g=this.base.getContext('2d');
-  /* two tubes meeting at seam */
-  for(const top of[true,false]){g.save();g.beginPath();g.moveTo(0,top?0:h);g.lineTo(0,seam[0][1]);seam.forEach(p=>g.lineTo(p[0],p[1]));g.lineTo(w,seam[N-1][1]);g.lineTo(w,top?0:h);g.lineTo(0,top?0:h);g.closePath();g.clip();
+  const full=[];for(let x=0;x<=w;x+=4)full.push([x,yAt(x)]);
+  for(const top of[true,false]){g.save();g.beginPath();g.moveTo(0,top?0:h);full.forEach(p=>g.lineTo(p[0],p[1]));g.lineTo(w,top?0:h);g.closePath();g.clip();
    const gr=g.createLinearGradient(0,top?0:h,0,h/2);if(top){gr.addColorStop(0,'#3d3e3d');gr.addColorStop(.6,'#a9aaa6');gr.addColorStop(1,'#6c6d6a')}else{gr.addColorStop(0,'#2c2d2c');gr.addColorStop(.5,'#babbb6');gr.addColorStop(1,'#727370')}
    g.fillStyle=gr;g.fillRect(0,0,w,h);for(let k=0;k<900;k++){g.fillStyle=`rgba(${Math.random()<.5?255:0},${Math.random()<.5?255:0},${Math.random()<.5?255:0},.03)`;g.fillRect(rnd(0,w),rnd(0,h),rnd(10,60),1)}g.restore()}
-  g.strokeStyle='rgba(0,0,0,.65)';g.lineWidth=1.5;g.beginPath();seam.forEach((p,k)=>k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke();
+  g.strokeStyle='rgba(0,0,0,.3)';g.lineWidth=1;g.setLineDash([3,5]);g.beginPath();full.forEach((p,k)=>k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke();g.setLineDash([]);
+  g.strokeStyle='rgba(0,0,0,.75)';g.lineWidth=2;g.beginPath();seam.forEach((p,k)=>k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke();
+  for(const[i,c] of[[0,'#7fbf6a'],[N-1,'#d7261e']]){const[x,y]=seam[i];g.strokeStyle=c;g.lineWidth=3;g.beginPath();g.moveTo(x,y-16);g.lineTo(x,y+16);g.stroke()}
+  g.fillStyle='rgba(0,0,0,.55)';g.fillRect(10,h-30,250,22);g.fillStyle='#ddd';g.font='600 12px Barlow';g.fillText(`${P.n}: ${what[pi]}`,18,h-15);
  },
  near(){let b=1e9,bi=0;for(let k=0;k<N;k++){const d=(seam[k][0]-ptr.x)**2+(seam[k][1]-ptr.y)**2;if(d<b){b=d;bi=k}}return[Math.sqrt(b),bi]},
  down(){lp=[ptr.x,ptr.y]},up(){on=false;lp=null},
- finish(){if(done)return;done=true;on=false;const cov=far/(N-1);const q=qs.length?qs.reduce((a,b)=>a+b,0)/qs.length:0;const s=clamp(cov*1.05,0,1)*q;job.q['weld'+which]=s;if(which===1){job.st.welded=true}else{job.st.exhaust=true}refreshBike();closeMini();toast(`Weld quality ${Math.round(s*100)}% — ${s>.8?'stack of dimes':s>.55?'solid, if not pretty':'that will need grinding…'}`);complete()},
+ finish(){if(done||busy)return;busy=true;on=false;ptr.down=false;const cov=far/(N-1);const q=qs.length?qs.reduce((a,b)=>a+b,0)/qs.length:0;const s=clamp(cov*1.05,0,1)*q;res.push(s);
+  if(pi<2){pi++;toast(`${PASSES[pi-1].n}: ${Math.round(s*100)}% — now the ${PASSES[pi].n.toLowerCase()}`);setTimeout(()=>this.setup(),700);return}
+  done=true;const tot=res.reduce((a,v,i)=>a+v*PASSES[i].f,0)/PASSES.reduce((a,p)=>a+p.f,0);job.q['weld'+which]=tot;if(which===1){job.st.welded=true}else{job.st.exhaust=true}refreshBike();closeMini();
+  toast(`Weld quality ${Math.round(tot*100)}% (long ${Math.round(res[0]*100)} · medium ${Math.round(res[1]*100)} · short ${Math.round(res[2]*100)}) — ${tot>.8?'stack of dimes':tot>.55?'solid, if not pretty':'that will need grinding…'}`,4000);complete()},
  update(dt){const w=this.w,h=this.h,g=mx;t0+=dt;
   const[d,bi]=this.near();
-  on=ptr.down&&d<28&&!done;
+  on=ptr.down&&d<28&&!done&&!busy;
   if(on&&lp){const v=Math.hypot(ptr.x-lp[0],ptr.y-lp[1])/Math.max(dt,1e-3);spd=lerp(spd,v,.15);
    if(bi<=far+8&&bi>=far-30){far=Math.max(far,bi)}
    heat=clamp(heat+(spd<35?dt*1.4:spd>140?-dt*1.2:-dt*.4),0,1.2);
@@ -902,26 +915,22 @@ function welder(which){
    lp=[ptr.x,ptr.y];
    arcLight.position.set(-.5+rnd(-.02,.02),1.35,0);arcLight.intensity=rnd(10,26);
   }else{spd*=.9;heat=Math.max(0,heat-dt*.6);arcLight.intensity=0;if(ptr.down)lp=[ptr.x,ptr.y]}
-  /* sound */
   const a=AC;if(on&&!weldSnd){const c=ac();if(c){const s=noiseSrc(c),f=c.createBiquadFilter(),gn=c.createGain();f.type='bandpass';f.frequency.value=3200;f.Q.value=.7;gn.gain.value=.06;s.connect(f).connect(gn).connect(c.destination);s.start();weldSnd={s,gn}}}
   if(weldSnd)weldSnd.gn.gain.value=on?.06+Math.random()*.04:0;
-  /* draw */
   g.drawImage(this.base,0,0,w,h);
   for(const b of bead){const age=t0-b.t;const hot=clamp(1-age/1.6,0,1);
    const gr=g.createRadialGradient(b.x-b.r*.3,b.y-b.r*.3,.5,b.x,b.y,b.r);
    if(hot>0){gr.addColorStop(0,`rgba(255,${200+55*hot|0},${150*hot|0},1)`);gr.addColorStop(1,`rgba(${180+60*hot|0},${90+60*hot|0},40,1)`)}else if(b.burn){gr.addColorStop(0,'#5d4a5c');gr.addColorStop(1,'#2a2228')}else{gr.addColorStop(0,'#f2f0ea');gr.addColorStop(.5,'#c9a764');gr.addColorStop(1,'#5a6d9a')}
    g.fillStyle=gr;g.beginPath();g.ellipse(b.x,b.y,b.r,b.r*.8,0,0,7);g.fill()}
-  if(on){/* helmet shade view */g.fillStyle='rgba(6,20,8,.78)';g.fillRect(0,0,w,h);g.globalCompositeOperation='lighter';const r=rnd(40,70);const gl=g.createRadialGradient(ptr.x,ptr.y,0,ptr.x,ptr.y,r*3);gl.addColorStop(0,'rgba(220,255,230,1)');gl.addColorStop(.12,'rgba(140,220,160,.8)');gl.addColorStop(1,'rgba(0,40,10,0)');g.fillStyle=gl;g.fillRect(0,0,w,h);g.globalCompositeOperation='source-over'}
+  if(on){g.fillStyle='rgba(6,20,8,.78)';g.fillRect(0,0,w,h);g.globalCompositeOperation='lighter';const r=rnd(40,70);const gl=g.createRadialGradient(ptr.x,ptr.y,0,ptr.x,ptr.y,r*3);gl.addColorStop(0,'rgba(220,255,230,1)');gl.addColorStop(.12,'rgba(140,220,160,.8)');gl.addColorStop(1,'rgba(0,40,10,0)');g.fillStyle=gl;g.fillRect(0,0,w,h);g.globalCompositeOperation='source-over'}
   g.globalCompositeOperation='lighter';sparks=sparks.filter(s=>(s.l-=dt)>0);for(const s of sparks){s.vy+=500*dt;const x2=s.x+s.vx*dt*1.6,y2=s.y+s.vy*dt*1.6;g.strokeStyle=`rgba(255,${180+Math.random()*60|0},90,${s.l*1.5})`;g.lineWidth=1.5;g.beginPath();g.moveTo(s.x,s.y);g.lineTo(x2,y2);g.stroke();s.x+=s.vx*dt;s.y+=s.vy*dt}g.globalCompositeOperation='source-over';
-  /* torch */
   if(!done){g.strokeStyle='#bbb';g.lineWidth=3;g.beginPath();g.moveTo(ptr.x,ptr.y);g.lineTo(ptr.x+40,ptr.y-50);g.stroke();g.fillStyle='#d24a2a';g.beginPath();g.arc(ptr.x+8,ptr.y-10,6,0,7);g.fill()}
-  /* gauges */
   g.fillStyle='rgba(0,0,0,.55)';g.fillRect(10,10,230,52);g.font='600 12px Barlow';g.fillStyle='#ddd';g.fillText('Travel speed',18,26);g.fillText('Heat',18,50);
   g.fillStyle='#333';g.fillRect(100,18,130,9);g.fillRect(100,42,130,9);g.fillStyle='rgba(127,191,106,.5)';g.fillRect(100+35/200*130,18,(105/200)*130,9);
   g.fillStyle='#f4f1ea';g.fillRect(100+clamp(spd/200,0,1)*130-2,15,4,15);
   g.fillStyle=heat>1?'#d7261e':'#e8b04a';g.fillRect(100,42,clamp(heat/1.2,0,1)*130,9);
-  g.fillStyle='rgba(0,0,0,.55)';g.fillRect(w-130,10,120,26);g.fillStyle='#ddd';g.fillText(`Seam ${Math.round(far/(N-1)*100)}%`,w-120,28);
-  doneB.disabled=far<N*.5;if(far>=N-2&&!ptr.down)this.finish();
+  g.fillStyle='rgba(0,0,0,.55)';g.fillRect(w-170,10,160,26);g.fillStyle='#ddd';g.fillText(`Pass ${pi+1}/3 · seam ${Math.round(far/(N-1)*100)}%`,w-160,28);
+  doneB.disabled=busy||far<N*.5;if(far>=N-2&&!ptr.down)this.finish();
  }});
 }
 
