@@ -1,6 +1,6 @@
 # Scrambler Shed
 
-A three.js game where you run a one-person scrambler bike shop. Customers bring a pencil sketch; you haggle a price, order parts, bend and weld tube, wire the harness, paint, test-ride a 5 km loop of dirt sections and asphalt roads, then hand it over.
+A three.js game where you run a one-person scrambler bike shop. Customers bring a pencil sketch of a scrambler, bobber or tracker; you haggle a price, order parts, bend and weld tube, wire the harness, paint, test-ride a 5 km loop of dirt sections and asphalt roads, then hand it over.
 
 Open `index.html` through any static web server (or GitHub Pages).
 
